@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatch Duel</title>
+<meta name="claude:search" content="An interactive solver for the transportation problem that finds the initial basic feasible solution with the Northwest Corner, Least Cost and Vogel's Approximation methods. You enter supply, demand and a cost matrix, then replay each method step by step on a route map and a tableau, and compare the three total costs side by side. Deep green logistics dashboard look, like an operations research teaching tool or a shipping dispatch board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#10201c;--muted:#4d5f5a;--card:#f3f7f4;--line:#d5e0db;--cell:#e9f1ed;--cellx:#cdeedd;--cellz:#fff3d6;--hatch:#b9c9c2;--minix:#d9f2e4;
+  --deep:#00463c;--deep2:#00382f;--lime:#e6f5c8;--coral:#ff6f59;
+  --nw:#f2a541;--lc:#38b6e8;--vam:#9fd356}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b1a17;--ink:#e7efe9;--muted:#a9bcb5;--card:#112823;--line:#24413a;--cell:#163a33;--cellx:#1f5a4a;--cellz:#4a3d16;--hatch:#2d4b44;--minix:#1d4a3f}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b1a17;--ink:#e7efe9;--muted:#a9bcb5;--card:#112823;--line:#24413a;--cell:#163a33;--cellx:#1f5a4a;--cellz:#4a3d16;--hatch:#2d4b44;--minix:#1d4a3f}}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;line-height:1.05;margin:0}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+button,select,input{font:inherit;font-size:16px}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.hint{color:var(--muted);font-size:14px}
+
+/* header + stage share the deep green field */
+.top,.stage{background:var(--deep);color:#f3faf5}
+.top{padding-bottom:12px}
+.top .wrap{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end;justify-content:space-between}
+.brand{display:flex;gap:14px;align-items:center;flex:1 1 320px}
+.logo{width:52px;height:52px;flex:none;fill:var(--lime);stroke:var(--lime);stroke-width:2.5}
+.logo path{fill:none}
+h1{font-size:clamp(30px,4vw,42px)}
+.sub{margin:6px 0 0;color:#cfe3d8;font-size:15px;letter-spacing:.02em}
+.topctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.topctl label{color:#cfe3d8;font-size:14px}
+select{min-height:44px;border-radius:10px;border:1px solid #2f6d61;background:#0b3a32;color:#f3faf5;padding:0 12px}
+.ghost{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #5d9a8c;background:transparent;color:#f3faf5;display:inline-flex;align-items:center;gap:8px}
+.ghost svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+#edit[aria-expanded=true]{background:var(--lime);color:#10201c;border-color:var(--lime)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.ghost:hover{background:#0b3a32}
+.ghost.dark{color:var(--ink);border-color:var(--line)}
+.ghost.dark:hover{background:var(--card)}
+
+.stage{padding-top:8px}
+.crew{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.who{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;text-align:left;
+  min-height:72px;padding:12px 14px;border-radius:14px;border:2px solid transparent;background:var(--deep2);color:#f3faf5}
+.who .dot{width:14px;height:14px;border-radius:50%;grid-row:span 2}
+.who b{font-family:"Inter Tight",sans-serif;font-size:17px}
+.who small{color:#b7d2c7;font-size:13px;grid-column:2}
+.who .cost{grid-row:span 2;grid-column:3;grid-row-start:1;font:700 22px/1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.who[aria-selected=true]{border-color:var(--lime);background:#0b5246}
+.who .crown{color:var(--lime);font-size:12px;font-weight:600;display:block;margin-top:4px;text-align:right}
+@media(max-width:640px){.crew{grid-template-columns:minmax(0,1fr)}}
+
+.arena{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px}
+@media(max-width:900px){.arena{grid-template-columns:minmax(0,1fr)}}
+.panel{background:#f7fbf8;color:#10201c;border-radius:16px;padding:14px}
+:root[data-theme=dark] .panel{background:#0f2a24;color:#e7efe9}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .panel{background:#0f2a24;color:#e7efe9}}
+.panelhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.panelhead h2{font-size:20px}
+.money{font:700 16px/1 "Inter Tight",sans-serif;background:var(--deep);color:#fff;padding:6px 10px;border-radius:8px;font-variant-numeric:tabular-nums}
+.mapwrap{display:flex;flex-direction:column}
+#map{width:100%;flex:1;min-height:320px;display:block}
+
+/* tableau */
+.tab{border-collapse:separate;border-spacing:4px;margin:0 auto;font-variant-numeric:tabular-nums}
+.tab th{font-size:13px;font-weight:600;padding:4px 6px;white-space:nowrap;color:var(--muted)}
+.tab th.name{text-align:right}
+.tab td{position:relative;min-width:64px;height:56px;text-align:center;border-radius:10px;background:var(--cell);font-size:18px;font-weight:600}
+.tab td .c{position:absolute;top:3px;right:5px;font-size:12px;font-weight:500;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:0 4px;background:var(--bg)}
+.tab td.x{background:var(--cellx)}
+.tab td.zero{background:var(--cellz)}
+.tab td.done{opacity:.38;background-image:repeating-linear-gradient(135deg,transparent 0 6px,var(--hatch) 6px 7px)}
+.tab td.now{box-shadow:0 0 0 3px var(--coral);opacity:1;background-image:none}
+.tab td.side{background:transparent;font-size:15px;min-width:54px}
+.tab td.side s{color:var(--muted);font-weight:400;font-size:13px;display:block;line-height:1}
+.tab td:empty{background:transparent}
+.tab td.pen{background:transparent;color:var(--muted);font-size:14px;min-width:40px}
+.tab td.pen.pick{color:#fff;background:var(--coral)}
+.tab .dummy{font-style:italic}
+.legend{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;font-size:13px;color:var(--muted)}
+.legend li{display:flex;align-items:center;gap:6px}
+.legend .k{width:16px;height:16px;border-radius:4px;display:inline-block;background:var(--cell)}
+.legend .k.x{background:var(--cellx)}.legend .k.zero{background:var(--cellz)}
+.legend .k.now{background:var(--cellx);box-shadow:0 0 0 2px var(--coral)}
+.legend .k.done{background:var(--cell) repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px)}
+.legend .k.pick{background:var(--coral)}
+
+/* player */
+.player{margin-top:16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px 20px;align-items:center}
+@media(max-width:760px){.player{grid-template-columns:minmax(0,1fr)}}
+.buttons{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.buttons button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:inherit;display:grid;place-items:center}
+.buttons button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.buttons button.primary{background:var(--deep);border-color:var(--deep);color:#fff;width:56px}
+.buttons button.primary svg{fill:currentColor}
+.speed{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);margin-left:6px}
+.speed svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.speed input{width:90px;accent-color:var(--deep)}
+.stepno{font:700 14px/1 "Inter Tight",sans-serif;color:var(--muted);margin-bottom:4px}
+.narr p{margin:0}
+.move{font:600 20px/1.3 "Inter Tight",Inter,sans-serif}
+.move b{color:var(--coral)}
+.why{font-size:14px;color:var(--muted);margin-top:4px!important}
+.why b{color:inherit;color:var(--ink)}
+.log{grid-column:1/-1;margin:0;padding:0;list-style:none;display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.log li button{min-height:44px;white-space:nowrap;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;padding:0 12px;font-size:14px}
+.log li button[aria-current=step]{background:var(--coral);border-color:var(--coral);color:#fff}
+
+/* duel */
+.sec{font-size:clamp(28px,3.6vw,40px)}
+.lead{color:var(--muted);max-width:70ch;margin:8px 0 18px}
+.duelhead{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:18px}
+.bars{display:grid;gap:10px;margin-bottom:24px}
+.bar{display:grid;grid-template-columns:minmax(120px,200px) minmax(0,1fr);gap:12px;align-items:center}
+.bar .lbl{font-weight:600}
+.bar .lbl small{display:block;color:var(--muted);font-weight:400;font-size:13px}
+.bar .track{background:var(--card);border-radius:10px;height:44px;position:relative}
+.bar .fill{height:100%;border-radius:10px;display:flex;align-items:center;justify-content:flex-end;padding-right:12px;
+  font:700 18px/1 "Inter Tight",sans-serif;color:#10201c;font-variant-numeric:tabular-nums;transition:width .5s}
+.bar.win .fill{box-shadow:0 0 0 3px var(--ink) inset}
+@media(max-width:520px){.bar{grid-template-columns:minmax(0,1fr)}}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+@media(max-width:900px){.plans{grid-template-columns:minmax(0,1fr)}}
+.plan{background:var(--card);border-radius:14px;padding:14px}
+.plan h3{font-size:18px;display:flex;gap:8px;align-items:center}
+.plan h3 i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.plan p{margin:6px 0 10px;font-size:14px;color:var(--muted)}
+.mini{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;width:100%}
+.mini th,.mini td{border:1px solid var(--line);padding:4px 6px;text-align:center}
+.mini th{font-weight:600;color:var(--muted);font-size:13px}
+.mini td.x{font-weight:700;background:var(--minix)}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+
+/* editor */
+.editor{background:var(--card);border-bottom:1px solid var(--line);padding-block:18px}
+.sizes{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-bottom:14px}
+.sizes label{display:flex;align-items:center;gap:8px;font-weight:600}
+.stepper{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.stepper button{width:44px;height:44px;border:0;background:transparent;color:inherit;font-size:20px}
+.stepper output{min-width:24px;text-align:center}
+.pill{padding:8px 14px;border-radius:999px;background:var(--lime);color:#10201c;font-size:14px;font-weight:600}
+.pill.warn{background:#ffd9d2}
+.grid{border-collapse:separate;border-spacing:4px}
+.grid th{font-size:13px;color:var(--muted);font-weight:600;text-align:left}
+.grid input{width:84px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px;text-align:center}
+.grid input.nm{width:120px;text-align:left;font-weight:600}
+.grid input.bad{border-color:var(--coral);box-shadow:0 0 0 2px var(--coral)}
+.grid td.tot{font-weight:700;text-align:center;color:var(--muted)}
+.err{color:var(--coral);font-weight:600;min-height:1.5em}
+
+.about{background:var(--deep);color:#e6f1ec}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
+.about h3{font-size:20px;color:var(--lime);margin-bottom:8px}
+.about p{margin:0;color:#cfe3d8}
+.foot{background:var(--deep2);color:#b7d2c7;font-size:14px;padding-block:18px}
+.foot .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+.foot b{color:var(--lime)}
+
+/* map */
+#map .edge{fill:none;stroke-linecap:round}
+#map .edge.now{stroke:var(--coral)}
+#map .flow{fill:none;stroke:#fff;stroke-linecap:round;stroke-dasharray:2 14;animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-16}}
+@media(prefers-reduced-motion:reduce){#map .flow{animation:none}.bar .fill{transition:none}}
+#map text{font-family:Inter,system-ui,sans-serif}
+
+</style>
+</head>
+<body>
+<header class="top band">
+  <div class="wrap">
+    <div class="brand">
+      <svg viewBox="0 0 40 40" class="logo" aria-hidden="true"><circle cx="8" cy="10" r="5"/><circle cx="8" cy="30" r="5"/><circle cx="32" cy="20" r="5"/><path d="M13 10 C22 10 22 20 27 20 M13 30 C22 30 22 20 27 20"/></svg>
+      <div>
+        <h1>Dispatch Duel</h1>
+        <p class="sub">Transportation problem · initial solution</p>
+      </div>
+    </div>
+    <div class="topctl">
+      <select id="sample" aria-label="Problem"></select>
+      <button id="random" class="ghost" type="button">Random</button>
+      <button id="edit" class="ghost" type="button" aria-expanded="false" aria-controls="editor">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>Edit data</button>
+    </div>
+  </div>
+</header>
+
+<section class="band editor" id="editor" hidden>
+  <div class="wrap">
+    <div class="sizes">
+      <label>Sources <span class="stepper"><button type="button" data-d="m-1" aria-label="Remove a source">−</button><output id="mval"></output><button type="button" data-d="m+1" aria-label="Add a source">+</button></span></label>
+      <label>Destinations <span class="stepper"><button type="button" data-d="n-1" aria-label="Remove a destination">−</button><output id="nval"></output><button type="button" data-d="n+1" aria-label="Add a destination">+</button></span></label>
+      <span id="balance" class="pill"></span>
+      <span class="hint">M = blocked route</span>
+      <button id="done" class="ghost dark" type="button">Done</button>
+    </div>
+    <div class="scroll"><table id="grid" class="grid"></table></div>
+    <p id="err" class="err" aria-live="polite"></p>
+  </div>
+</section>
+
+<main>
+  <section class="band stage">
+    <div class="wrap">
+      <div class="crew" id="crew" role="tablist" aria-label="Choose a method"></div>
+      <div class="arena">
+        <div class="panel mapwrap">
+          <div class="panelhead"><h2>Route map</h2><span class="hint">thicker line = more units</span></div>
+          <svg id="map" role="img" aria-label="Route map of the current shipping plan"></svg>
+        </div>
+        <div class="panel">
+          <div class="panelhead"><h2>Tableau</h2><span id="tabinfo" class="money"></span></div>
+          <div class="scroll"><table id="tableau" class="tab"></table></div>
+          <ul class="legend" aria-label="Legend">
+            <li><i class="k x"></i>shipped</li><li><i class="k now"></i>this step</li>
+            <li><i class="k done"></i>crossed out</li><li><i class="k zero"></i>0 = degenerate</li>
+            <li id="penkey" hidden><i class="k pick"></i>largest penalty</li>
+          </ul>
+        </div>
+      </div>
+      <div class="player panel">
+        <div class="buttons">
+          <button id="first" type="button" aria-label="Back to start"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
+          <button id="prev" type="button" aria-label="Previous step"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+          <button id="play" type="button" class="primary" aria-label="Play"><svg viewBox="0 0 24 24" id="playicon"><path d="M7 5v14l12-7z"/></svg></button>
+          <button id="next" type="button" aria-label="Next step"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+          <button id="last" type="button" aria-label="Jump to final plan"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+          <label class="speed"><span class="sr">Speed</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13l4-4M4 18a8 8 0 1 1 16 0"/></svg><input id="speed" type="range" min="1" max="5" value="3" aria-label="Speed"></label>
+        </div>
+        <div class="narr" aria-live="polite">
+          <div class="stepno" id="stepno"></div>
+          <p class="move" id="move"></p>
+          <p class="why" id="why"></p>
+        </div>
+        <ol class="log" id="log"></ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <div class="duelhead"><h2 class="sec" id="duelhead">Result</h2><span id="saving" class="pill"></span></div>
+      <div class="bars" id="bars"></div>
+      <div class="plans" id="plans"></div>
+      <div class="row"><button id="copy" type="button" class="ghost dark">Copy results</button><span id="copied" class="hint" aria-live="polite"></span></div>
+    </div>
+  </section>
+</main>
+<footer class="band foot"><div class="wrap"><span>Initial basic feasible solution · m + n − 1 basic cells</span><span>Developed by <b>Menna Amer</b></span></div></footer>
+
+<script>
+/* Transportation problem: initial basic feasible solution.
+   Northwest Corner, Least (Minimum) Cost and Vogel's Approximation Method.
+   Every method records each allocation as a "step" so the GUI can replay it.
+   Works in the browser (window.TP) and in Node (require). */
+(function (root) {
+  "use strict";
+  var BIG = 1e6; // cost used for a forbidden route, typed as "M"
+
+  // Make the problem balanced by adding a dummy source or destination with zero cost.
+  function balance(p) {
+    var supply = p.supply.slice(), demand = p.demand.slice();
+    var cost = p.cost.map(function (r) { return r.slice(); });
+    var sources = p.sources.slice(), dests = p.dests.slice();
+    var S = sum(supply), D = sum(demand), dummy = null;
+    if (S > D) {
+      dests.push("Dummy"); demand.push(S - D);
+      cost.forEach(function (r) { r.push(0); });
+      dummy = { kind: "col", index: dests.length - 1, amount: S - D };
+    } else if (D > S) {
+      sources.push("Dummy"); supply.push(D - S);
+      cost.push(demand.map(function () { return 0; }));
+      dummy = { kind: "row", index: sources.length - 1, amount: D - S };
+    }
+    return { sources: sources, dests: dests, supply: supply, demand: demand, cost: cost,
+             dummy: dummy, totalSupply: S, totalDemand: D };
+  }
+
+  function sum(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
+
+  // Shared bookkeeping for all three methods.
+  function State(b) {
+    this.b = b; this.m = b.supply.length; this.n = b.demand.length;
+    this.s = b.supply.slice(); this.d = b.demand.slice();
+    this.rowDone = b.supply.map(function () { return false; });
+    this.colDone = b.demand.map(function () { return false; });
+    var n = this.n;
+    this.x = b.supply.map(function () { var r = []; for (var j = 0; j < n; j++) r.push(null); return r; });
+    this.steps = [];
+  }
+  State.prototype.rowsLeft = function () { var r = []; for (var i = 0; i < this.m; i++) if (!this.rowDone[i]) r.push(i); return r; };
+  State.prototype.colsLeft = function () { var c = []; for (var j = 0; j < this.n; j++) if (!this.colDone[j]) c.push(j); return c; };
+  // Allocate at (i,j) and cross out exactly one line, except on the very last cell where both go.
+  // When supply and demand run out together (degeneracy), only the row is crossed out, so the
+  // column stays open with 0 demand and later receives a 0 allocation: m+n-1 basic cells always.
+  State.prototype.allocate = function (i, j, note, extra) {
+    var q = Math.min(this.s[i], this.d[j]);
+    this.x[i][j] = (this.x[i][j] || 0) + q;
+    this.s[i] -= q; this.d[j] -= q;
+    var rl = this.rowsLeft().length, cl = this.colsLeft().length, crossed = [], degenerate = false;
+    if (rl === 1 && cl === 1) { this.rowDone[i] = true; this.colDone[j] = true; crossed = ["row", "col"]; }
+    else if (this.s[i] === 0 && this.d[j] === 0) {
+      degenerate = true;
+      if (rl > 1) { this.rowDone[i] = true; crossed = ["row"]; } else { this.colDone[j] = true; crossed = ["col"]; }
+    } else if (this.s[i] === 0) { this.rowDone[i] = true; crossed = ["row"]; }
+    else { this.colDone[j] = true; crossed = ["col"]; }
+    var step = { i: i, j: j, qty: q, cost: this.b.cost[i][j], crossed: crossed, degenerate: degenerate,
+      note: note, supplyLeft: this.s.slice(), demandLeft: this.d.slice(),
+      rowDone: this.rowDone.slice(), colDone: this.colDone.slice(),
+      x: this.x.map(function (r) { return r.slice(); }) };
+    if (extra) for (var k in extra) step[k] = extra[k];
+    this.steps.push(step);
+    return step;
+  };
+  State.prototype.result = function (method) {
+    var c = this.b.cost, total = 0, terms = [], basic = 0;
+    for (var i = 0; i < this.m; i++) for (var j = 0; j < this.n; j++) if (this.x[i][j] !== null) {
+      basic++; total += this.x[i][j] * c[i][j];
+      if (this.x[i][j] > 0) terms.push({ i: i, j: j, q: this.x[i][j], c: c[i][j] });
+    }
+    return { method: method, steps: this.steps, x: this.x, total: total, terms: terms, basic: basic,
+      needed: this.m + this.n - 1, usesForbidden: terms.some(function (t) { return t.c >= BIG; }) };
+  };
+
+  function northwest(b) {
+    var st = new State(b), i = 0, j = 0;
+    while (st.rowsLeft().length && st.colsLeft().length) {
+      while (st.rowDone[i]) i++;
+      while (st.colDone[j]) j++;
+      st.allocate(i, j, "Northwest corner of the remaining table is cell (" + b.sources[i] + ", " + b.dests[j] + ").");
+    }
+    return st.result("northwest");
+  }
+
+  function leastCost(b) {
+    var st = new State(b);
+    while (st.rowsLeft().length && st.colsLeft().length) {
+      var best = null, R = st.rowsLeft(), C = st.colsLeft();
+      R.forEach(function (i) { C.forEach(function (j) {
+        var c = b.cost[i][j], q = Math.min(st.s[i], st.d[j]);
+        // Ties: cheapest cost first, then the cell that can ship the most, then top-left order.
+        if (!best || c < best.c || (c === best.c && q > best.q)) best = { i: i, j: j, c: c, q: q };
+      }); });
+      var tie = 0;
+      R.forEach(function (i) { C.forEach(function (j) { if (b.cost[i][j] === best.c) tie++; }); });
+      st.allocate(best.i, best.j, "Cheapest open route costs " + fmt(best.c) +
+        (tie > 1 ? " (" + tie + " cells tie, so pick the one that can ship the most)" : "") +
+        ": cell (" + b.sources[best.i] + ", " + b.dests[best.j] + ").");
+    }
+    return st.result("leastcost");
+  }
+
+  // Penalty of a line = second smallest cost minus smallest cost among its open cells.
+  function penaltyOf(costs) {
+    var s = costs.slice().sort(function (a, b) { return a - b; });
+    return s.length > 1 ? s[1] - s[0] : s[0];
+  }
+
+  function vogel(b) {
+    var st = new State(b);
+    while (st.rowsLeft().length && st.colsLeft().length) {
+      var R = st.rowsLeft(), C = st.colsLeft();
+      if (R.length === 1 || C.length === 1) {
+        // Only one line left: it must take everything, cheapest cell first.
+        var cells = [];
+        R.forEach(function (i) { C.forEach(function (j) { cells.push({ i: i, j: j, c: b.cost[i][j] }); }); });
+        cells.sort(function (a, z) { return a.c - z.c; });
+        var cl = cells[0];
+        st.allocate(cl.i, cl.j, "Only one " + (R.length === 1 ? "source" : "destination") +
+          " is left, so it fills the remaining cells, cheapest first: (" + b.sources[cl.i] + ", " + b.dests[cl.j] + ").",
+          { penalties: null });
+        continue;
+      }
+      var rowPen = b.supply.map(function () { return null; }), colPen = b.demand.map(function () { return null; });
+      var cand = [];
+      R.forEach(function (i) {
+        var cs = C.map(function (j) { return b.cost[i][j]; });
+        rowPen[i] = penaltyOf(cs);
+        cand.push({ kind: "row", idx: i, p: rowPen[i], min: Math.min.apply(null, cs) });
+      });
+      C.forEach(function (j) {
+        var cs = R.map(function (i) { return b.cost[i][j]; });
+        colPen[j] = penaltyOf(cs);
+        cand.push({ kind: "col", idx: j, p: colPen[j], min: Math.min.apply(null, cs) });
+      });
+      // For each candidate line, find its cheapest open cell (ties: the one that can ship the most).
+      cand.forEach(function (k) {
+        var best = null;
+        (k.kind === "row" ? C : R).forEach(function (t) {
+          var i = k.kind === "row" ? k.idx : t, j = k.kind === "row" ? t : k.idx;
+          var c = b.cost[i][j], q = Math.min(st.s[i], st.d[j]);
+          if (!best || c < best.c || (c === best.c && q > best.q)) best = { i: i, j: j, c: c, q: q };
+        });
+        k.cell = best;
+      });
+      // Highest penalty wins. Ties: the line with the lowest cost cell, then the larger shipment.
+      var pick = cand[0];
+      cand.forEach(function (k) {
+        if (k.p > pick.p || (k.p === pick.p && (k.cell.c < pick.cell.c ||
+            (k.cell.c === pick.cell.c && k.cell.q > pick.cell.q)))) pick = k;
+      });
+      var ties = cand.filter(function (k) { return k.p === pick.p; }).length;
+      var name = pick.kind === "row" ? b.sources[pick.idx] : b.dests[pick.idx];
+      st.allocate(pick.cell.i, pick.cell.j,
+        "Largest penalty is " + fmt(pick.p) + " on " + (pick.kind === "row" ? "source " : "destination ") + name +
+        (ties > 1 ? " (tie broken by the cheaper cell)" : "") + ". Its cheapest open cell is (" +
+        b.sources[pick.cell.i] + ", " + b.dests[pick.cell.j] + ") at cost " + fmt(pick.cell.c) + ".",
+        { penalties: { row: rowPen, col: colPen, pick: { kind: pick.kind, idx: pick.idx } } });
+    }
+    return st.result("vogel");
+  }
+
+  function fmt(c) { return c >= BIG ? "M" : String(c); }
+
+  function solveAll(p) {
+    var b = balance(p);
+    return { balanced: b, northwest: northwest(b), leastcost: leastCost(b), vogel: vogel(b) };
+  }
+
+  var TP = { BIG: BIG, balance: balance, northwest: northwest, leastCost: leastCost, vogel: vogel,
+             solveAll: solveAll, fmt: fmt };
+  if (typeof module !== "undefined" && module.exports) module.exports = TP; else root.TP = TP;
+})(this);
+
+</script>
+<script>
+/* Sample problems. The first is the app's own story; the others are textbook checks. */
+(function (root) {
+  var SAMPLES = [
+    { id: "egypt", title: "Delta relief run (story)",
+      blurb: "Three warehouses ship water pallets to four cities. Units are pallets, costs are EGP per pallet.",
+      sources: ["Alexandria", "Port Said", "Suez"],
+      dests: ["Cairo", "Tanta", "Mansoura", "Zagazig"],
+      supply: [120, 80, 100], demand: [110, 60, 70, 60],
+      cost: [[14, 8, 12, 16], [18, 13, 6, 9], [10, 17, 14, 7]] },
+    { id: "taha", title: "Textbook 3 x 4 (balanced)",
+      blurb: "Classic balanced example often used to compare the three methods.",
+      sources: ["S1", "S2", "S3"], dests: ["D1", "D2", "D3", "D4"],
+      supply: [15, 25, 10], demand: [5, 15, 15, 15],
+      cost: [[10, 2, 20, 11], [12, 7, 9, 20], [4, 14, 16, 18]] },
+    { id: "vam", title: "Textbook 3 x 4 (Vogel shines)",
+      blurb: "A well known exercise where each method gives a different cost.",
+      sources: ["S1", "S2", "S3"], dests: ["D1", "D2", "D3", "D4"],
+      supply: [7, 9, 18], demand: [5, 8, 7, 14],
+      cost: [[19, 30, 50, 10], [70, 30, 40, 60], [40, 8, 70, 20]] },
+    { id: "unbal", title: "Unbalanced (needs a dummy)",
+      blurb: "Supply is 75 and demand is 70, so a dummy destination takes the extra 5.",
+      sources: ["F1", "F2", "F3"], dests: ["W1", "W2", "W3", "W4"],
+      supply: [20, 30, 25], demand: [10, 25, 15, 20],
+      cost: [[8, 6, 10, 9], [9, 12, 13, 7], [14, 9, 16, 5]] },
+    { id: "degen", title: "Degenerate case",
+      blurb: "Supply and demand run out together, so a zero allocation keeps m + n - 1 basic cells.",
+      sources: ["A", "B", "C"], dests: ["X", "Y", "Z"],
+      supply: [50, 40, 60], demand: [50, 40, 60],
+      cost: [[3, 4, 6], [7, 3, 8], [6, 4, 5]] }
+  ];
+  if (typeof module !== "undefined" && module.exports) module.exports = SAMPLES; else root.SAMPLES = SAMPLES;
+})(this);
+
+</script>
+<script>
+/* Dispatch Duel: GUI for the transportation problem (initial solution only). */
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = v => Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 });
+  const showCost = c => c >= TP.BIG ? "M" : num(c);
+
+  const METHODS = [
+    { key: "northwest", who: "the rookie", name: "Northwest Corner", short: "NW", color: "var(--nw)",
+      rule: "Fill the top-left open cell, then move right or down." },
+    { key: "leastcost", who: "the bargain hunter", name: "Least Cost", short: "LC", color: "var(--lc)",
+      rule: "Fill the cheapest open cell." },
+    { key: "vogel", who: "the strategist", name: "Vogel's Approximation", short: "VAM", color: "var(--vam)",
+      rule: "Find the line with the largest penalty, fill its cheapest cell." }
+  ];
+
+  // ---------- state ----------
+  let state = null;      // { problem:{sources,dests,supply,demand,cost(strings)}, method, step, sample }
+  let solved = null;     // last valid solveAll() output
+  let timer = null;
+
+  function fromSample(s) {
+    return { sources: s.sources.slice(), dests: s.dests.slice(), supply: s.supply.map(String),
+             demand: s.demand.map(String), cost: s.cost.map(r => r.map(String)) };
+  }
+
+  // ---------- parsing ----------
+  function parse(p) {
+    const bad = [];
+    const n0 = (v, id) => { const t = String(v).trim(); const x = Number(t);
+      if (t === "" || !isFinite(x) || x < 0) { bad.push(id); return 0; } return x; };
+    const c0 = (v, id) => { const t = String(v).trim().toUpperCase();
+      if (t === "M") return TP.BIG; const x = Number(t);
+      if (t === "" || !isFinite(x)) { bad.push(id); return 0; } return x; };
+    const out = {
+      sources: p.sources.map((s, i) => s.trim() || "S" + (i + 1)),
+      dests: p.dests.map((s, j) => s.trim() || "D" + (j + 1)),
+      supply: p.supply.map((v, i) => n0(v, "s" + i)),
+      demand: p.demand.map((v, j) => n0(v, "d" + j)),
+      cost: p.cost.map((r, i) => r.map((v, j) => c0(v, "c" + i + "_" + j)))
+    };
+    const S = out.supply.reduce((a, b) => a + b, 0), D = out.demand.reduce((a, b) => a + b, 0);
+    if (!bad.length && (S === 0 || D === 0)) bad.push("total");
+    return { out, bad };
+  }
+
+  // ---------- solve + render everything ----------
+  function solve() {
+    const { out, bad } = parse(state.problem);
+    document.querySelectorAll(".grid input.bad").forEach(e => e.classList.remove("bad"));
+    bad.forEach(id => { const e = $("in-" + id); if (e) e.classList.add("bad"); });
+    $("err").textContent = bad.length ? (bad[0] === "total" ? "Supply and demand must be more than zero."
+      : "Fix the red cells: use numbers 0 or more (M for a blocked route).") : "";
+    if (!bad.length) solved = TP.solveAll(out);
+    renderBalance();
+    if (!solved) return;
+    const steps = cur().steps.length;
+    if (state.step > steps) state.step = steps;
+    renderCrew(); renderStep(); renderDuel(); save();
+  }
+  const cur = () => solved[state.method];
+
+  function renderBalance() {
+    if (!solved) return;
+    const b = solved.balanced, pill = $("balance");
+    pill.className = "pill" + (b.dummy ? " warn" : "");
+    pill.textContent = b.dummy
+      ? `${num(b.totalSupply)} ≠ ${num(b.totalDemand)} · dummy ${b.dummy.kind === "col" ? "destination" : "source"} of ${num(b.dummy.amount)} added`
+      : `Balanced · ${num(b.totalSupply)} = ${num(b.totalDemand)}`;
+  }
+
+  function winners() {
+    const t = METHODS.map(m => solved[m.key].total), min = Math.min(...t);
+    return METHODS.filter(m => solved[m.key].total === min).map(m => m.key);
+  }
+
+  function renderCrew() {
+    const w = winners();
+    $("crew").innerHTML = METHODS.map(m => `
+      <button class="who" role="tab" type="button" data-m="${m.key}" aria-selected="${state.method === m.key}">
+        <span class="dot" style="background:${m.color}"></span><b>${m.name}</b>
+        <span class="cost">${showCost(solved[m.key].total)}${w.includes(m.key) ? '<span class="crown">' + (w.length > 1 ? "tied best" : "cheapest") + "</span>" : ""}</span>
+        <small>${m.who}</small>
+      </button>`).join("");
+  }
+
+  // ---------- step view ----------
+  function snapshot() {
+    // What the table looks like after `state.step` allocations.
+    const b = solved.balanced, r = cur();
+    if (state.step === 0) return { x: b.supply.map(() => b.demand.map(() => null)), s: b.supply.slice(), d: b.demand.slice(),
+      rowDone: b.supply.map(() => false), colDone: b.demand.map(() => false), step: null };
+    const st = r.steps[state.step - 1];
+    return { x: st.x, s: st.supplyLeft, d: st.demandLeft, rowDone: st.rowDone, colDone: st.colDone, step: st };
+  }
+
+  function renderStep() {
+    const b = solved.balanced, r = cur(), snap = snapshot(), st = snap.step, m = METHODS.find(k => k.key === state.method);
+    const total = r.steps.length;
+    $("stepno").textContent = state.step === 0 ? `${m.name} · ready` : `Step ${state.step} of ${total}`;
+    let move, why;
+    if (!st) { move = "Press ▶ to start"; why = "Rule: " + m.rule; }
+    else {
+      const from = esc(b.sources[st.i]), to = esc(b.dests[st.j]);
+      const sBefore = st.supplyLeft[st.i] + st.qty, dBefore = st.demandLeft[st.j] + st.qty;
+      move = `${from} → ${to} <b>${num(st.qty)}</b> × ${showCost(st.cost)} = <b>${showCost(st.qty * st.cost)}</b>`;
+      const reason = state.method === "northwest" ? "top-left open cell"
+        : state.method === "leastcost" ? `cheapest open cell (${showCost(st.cost)})`
+        : st.penalties ? `largest penalty ${showCost(st.penalties.pick.kind === "row" ? st.penalties.row[st.penalties.pick.idx] : st.penalties.col[st.penalties.pick.idx])} on ${esc(st.penalties.pick.kind === "row" ? b.sources[st.penalties.pick.idx] : b.dests[st.penalties.pick.idx])}, its cheapest cell`
+        : "one line left, cheapest cell first";
+      const out = st.crossed.length === 2 ? "all done" : st.crossed[0] === "row" ? `${from} empty` : `${to} full`;
+      why = `Why: ${reason} · min(${num(sBefore)}, ${num(dBefore)}) = ${num(st.qty)} · ${out}` +
+        (st.degenerate ? " · both ran out, 0 kept as a basic cell" : "");
+      if (state.step === total) why += ` · <b>total ${showCost(r.total)}</b>`;
+    }
+    $("move").innerHTML = move; $("why").innerHTML = why;
+    $("tabinfo").textContent = state.step === total ? `Total ${showCost(r.total)}` : `So far ${showCost(costSoFar(snap.x))}`;
+    $("log").innerHTML = ['<li><button type="button" data-s="0"' + (state.step === 0 ? ' aria-current="step"' : "") + ">Start</button></li>"]
+      .concat(r.steps.map((s, k) => `<li><button type="button" data-s="${k + 1}"${state.step === k + 1 ? ' aria-current="step"' : ""} title="${esc(b.sources[s.i])} → ${esc(b.dests[s.j])}">${k + 1}. ${esc(b.sources[s.i])} → ${esc(b.dests[s.j])}: ${num(s.qty)}</button></li>`)).join("");
+    const curBtn = $("log").querySelector("[aria-current]");
+    if (curBtn) curBtn.parentElement.parentElement.scrollLeft = curBtn.parentElement.offsetLeft - 40;
+    renderTableau(snap);
+    drawMap();
+    $("playicon").innerHTML = timer ? '<path d="M7 5h3v14H7zM14 5h3v14h-3z"/>' : '<path d="M7 5v14l12-7z"/>';
+    $("play").setAttribute("aria-label", timer ? "Pause" : "Play");
+  }
+
+  function costSoFar(x) {
+    const c = solved.balanced.cost; let t = 0;
+    x.forEach((row, i) => row.forEach((q, j) => { if (q) t += q * c[i][j]; }));
+    return t;
+  }
+
+  function renderTableau(snap) {
+    const b = solved.balanced, st = snap.step, pen = st && st.penalties, isV = state.method === "vogel";
+    // Vogel: show the penalties that chose the step on screen (at the start, those for step 1).
+    const nextSt = cur().steps[state.step], showPen = !isV ? null : st ? st.penalties : (nextSt && nextSt.penalties) || null;
+    $("penkey").hidden = !showPen;
+    const dr = b.dummy && b.dummy.kind === "row" ? b.dummy.index : -1, dc = b.dummy && b.dummy.kind === "col" ? b.dummy.index : -1;
+    let h = "<thead><tr><th></th>" + b.dests.map((d, j) => `<th class="${j === dc ? "dummy" : ""}">${esc(d)}</th>`).join("") +
+      "<th>Supply</th>" + (showPen ? "<th>Penalty</th>" : "") + "</tr></thead><tbody>";
+    b.sources.forEach((s, i) => {
+      h += `<tr><th class="name ${i === dr ? "dummy" : ""}">${esc(s)}</th>`;
+      b.dests.forEach((_, j) => {
+        const q = snap.x[i][j], done = snap.rowDone[i] || snap.colDone[j], now = st && st.i === i && st.j === j;
+        const cls = [q !== null ? (q === 0 ? "zero" : "x") : "", done && q === null ? "done" : "", now ? "now" : ""].join(" ");
+        h += `<td class="${cls}"><span class="c">${showCost(b.cost[i][j])}</span>${q !== null ? num(q) : ""}</td>`;
+      });
+      h += `<td class="side">${snap.s[i] !== b.supply[i] ? "<s>" + num(b.supply[i]) + "</s>" : ""}${num(snap.s[i])}</td>`;
+      if (showPen) h += `<td class="pen ${showPen.pick.kind === "row" && showPen.pick.idx === i ? "pick" : ""}">${showPen.row[i] === null ? "" : showCost(showPen.row[i])}</td>`;
+      h += "</tr>";
+    });
+    h += "<tr><th class='name'>Demand</th>" + b.dests.map((_, j) => `<td class="side">${snap.d[j] !== b.demand[j] ? "<s>" + num(b.demand[j]) + "</s>" : ""}${num(snap.d[j])}</td>`).join("") + "<td></td>" + (showPen ? "<td></td>" : "") + "</tr>";
+    if (showPen) h += "<tr><th class='name'>Penalty</th>" + b.dests.map((_, j) => `<td class="pen ${showPen.pick.kind === "col" && showPen.pick.idx === j ? "pick" : ""}">${showPen.col[j] === null ? "" : showCost(showPen.col[j])}</td>`).join("") + "<td></td><td></td></tr>";
+    $("tableau").innerHTML = h + "</tbody>";
+  }
+
+  // ---------- route map (SVG drawn at its real width) ----------
+  function drawMap() {
+    const svg = $("map"); if (!solved) return;
+    const W = svg.clientWidth || 500, b = solved.balanced, snap = snapshot(), st = snap.step;
+    const m = b.supply.length, n = b.demand.length, rows = Math.max(m, n);
+    const H = Math.max(320, rows * 64 + 40); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = H + "px";
+    const nodeW = Math.min(150, W * 0.3), narrow = nodeW < 135, nodeH = 50;
+    const py = (k, cnt) => 20 + (H - 40) * (k + 0.5) / cnt;
+    const sx = 8 + nodeW, dx = W - 8 - nodeW;
+    const col = METHODS.find(k => k.key === state.method).color;
+    let maxQ = 1; snap.x.forEach(r => r.forEach(q => { if (q) maxQ = Math.max(maxQ, q); }));
+    let edges = "", flows = "", labels = "";
+    snap.x.forEach((r, i) => r.forEach((q, j) => {
+      if (q === null) return;
+      const y1 = py(i, m), y2 = py(j, n), now = st && st.i === i && st.j === j;
+      const w = q === 0 ? 2 : 3 + 14 * q / maxQ, mid = (sx + dx) / 2;
+      const d = `M${sx} ${y1} C${mid} ${y1} ${mid} ${y2} ${dx} ${y2}`;
+      edges += `<path class="edge${now ? " now" : ""}" d="${d}" stroke="${now ? "" : col}" stroke-width="${w}" stroke-opacity="${now ? 1 : 0.75}"${q === 0 ? ' stroke-dasharray="4 6"' : ""}/>`;
+      if (now && q > 0) flows += `<path class="flow" d="${d}" stroke-width="${Math.max(2, w / 3)}"/>`;
+      const lx = mid, ly = (y1 + y2) / 2;
+      labels += `<g><rect x="${lx - 34}" y="${ly - 11}" width="68" height="22" rx="11" fill="${now ? "var(--coral)" : "var(--bg)"}" stroke="${now ? "none" : "var(--line)"}"/><text x="${lx}" y="${ly + 5}" text-anchor="middle" font-size="12" font-weight="600" fill="${now ? "#fff" : "currentColor"}">${num(q)} × ${showCost(b.cost[i][j])}</text></g>`;
+    }));
+    const node = (x, y, name, left, orig, done, dummy, isSrc) => {
+      const frac = orig ? left / orig : 0;
+      return `<g opacity="${done ? 0.45 : 1}">
+        <rect x="${x}" y="${y - nodeH / 2}" width="${nodeW}" height="${nodeH}" rx="12" fill="${dummy ? "none" : "var(--deep)"}" stroke="${dummy ? "currentColor" : "none"}" stroke-dasharray="${dummy ? "5 4" : ""}"/>
+        <rect x="${x + 8}" y="${y + 13}" width="${(nodeW - 16) * frac}" height="5" rx="2.5" fill="var(--lime)"/>
+        <text x="${x + 10}" y="${y - (narrow ? 6 : 3)}" font-size="13" font-weight="600" fill="${dummy ? "currentColor" : "#fff"}">${esc(clip(name, narrow ? nodeW + 40 : nodeW))}</text>
+        <text x="${narrow ? x + 10 : x + nodeW - 10}" y="${narrow ? y + 9 : y - 3}" font-size="12" text-anchor="${narrow ? "start" : "end"}" fill="${dummy ? "currentColor" : "#cfe3d8"}">${num(left)}/${num(orig)}${narrow ? " left" : ""}</text>
+        <circle cx="${isSrc ? x + nodeW : x}" cy="${y}" r="5" fill="var(--lime)" stroke="var(--deep)" stroke-width="2"/></g>`;
+    };
+    const dr = b.dummy && b.dummy.kind === "row" ? b.dummy.index : -1, dc = b.dummy && b.dummy.kind === "col" ? b.dummy.index : -1;
+    let nodes = b.sources.map((s, i) => node(8, py(i, m), s, snap.s[i], b.supply[i], snap.rowDone[i], i === dr, true)).join("") +
+      b.dests.map((d, j) => node(W - 8 - nodeW, py(j, n), d, snap.d[j], b.demand[j], snap.colDone[j], j === dc, false)).join("");
+    svg.innerHTML = edges + flows + labels + nodes;
+  }
+  function clip(s, w) { const max = Math.max(6, Math.floor((w - 60) / 7.5)); return s.length > max ? s.slice(0, max - 1) + "…" : s; }
+  const ro = new ResizeObserver(() => drawMap()); ro.observe($("map"));
+
+  // ---------- duel ----------
+  function renderDuel() {
+    const b = solved.balanced, w = winners(), totals = METHODS.map(m => solved[m.key].total), max = Math.max(...totals);
+    const best = METHODS.find(m => m.key === w[0]), nw = solved.northwest.total, bt = solved[w[0]].total;
+    $("duelhead").textContent = w.length === 3 ? `All three tie at ${showCost(bt)}` : w.length === 2
+      ? `${METHODS.filter(m => w.includes(m.key)).map(m => m.short).join(" and ")} tie at ${showCost(bt)}`
+      : `${best.name} wins: ${showCost(bt)}`;
+    $("saving").hidden = !(bt < nw);
+    $("saving").textContent = bt < nw ? `saves ${showCost(nw - bt)} (${Math.round(100 * (nw - bt) / nw)}%) vs Northwest Corner` : "";
+    $("bars").innerHTML = METHODS.map(m => { const t = solved[m.key].total;
+      return `<div class="bar${w.includes(m.key) ? " win" : ""}"><div class="lbl">${m.name}</div>
+        <div class="track"><div class="fill" style="width:${Math.max(18, 100 * t / max)}%;background:${m.color}">${showCost(t)}</div></div></div>`; }).join("");
+    $("plans").innerHTML = METHODS.map(m => { const r = solved[m.key];
+      const expr = r.terms.map(t => `${num(t.q)}×${showCost(t.c)}`).join(" + ");
+      let t = "<table class='mini'><tr><th></th>" + b.dests.map(d => `<th>${esc(d)}</th>`).join("") + "</tr>" +
+        b.sources.map((s, i) => `<tr><th>${esc(s)}</th>` + r.x[i].map(q => `<td class="${q !== null ? "x" : ""}">${q !== null ? num(q) : ""}</td>`).join("") + "</tr>").join("") + "</table>";
+      return `<div class="plan"><h3><i style="background:${m.color}"></i>${m.name}</h3>
+        <p>${expr} = <b>${showCost(r.total)}</b>${r.usesForbidden ? " · uses a blocked (M) route" : ""}</p><div class="scroll">${t}</div></div>`; }).join("");
+  }
+
+  // ---------- editor ----------
+  function renderGrid() {
+    const p = state.problem, m = p.sources.length, n = p.dests.length;
+    $("mval").textContent = m; $("nval").textContent = n;
+    let h = "<tr><th></th>" + p.dests.map((d, j) => `<th><input class="nm" id="in-dn${j}" data-k="dn" data-j="${j}" value="${esc(d)}" aria-label="Destination ${j + 1} name"></th>`).join("") + "<th>Supply</th></tr>";
+    p.sources.forEach((s, i) => {
+      h += `<tr><th><input class="nm" id="in-sn${i}" data-k="sn" data-i="${i}" value="${esc(s)}" aria-label="Source ${i + 1} name"></th>` +
+        p.cost[i].map((c, j) => `<td><input id="in-c${i}_${j}" data-k="c" data-i="${i}" data-j="${j}" value="${esc(c)}" inputmode="decimal" aria-label="Cost from ${esc(s)} to ${esc(p.dests[j])}"></td>`).join("") +
+        `<td><input id="in-s${i}" data-k="s" data-i="${i}" value="${esc(p.supply[i])}" inputmode="decimal" aria-label="Supply of ${esc(s)}"></td></tr>`;
+    });
+    h += "<tr><th>Demand</th>" + p.demand.map((d, j) => `<td><input id="in-d${j}" data-k="d" data-j="${j}" value="${esc(d)}" inputmode="decimal" aria-label="Demand of ${esc(p.dests[j])}"></td>`).join("") + "<td></td></tr>";
+    $("grid").innerHTML = h;
+  }
+
+  $("grid").addEventListener("input", e => {
+    const t = e.target, k = t.dataset.k, i = +t.dataset.i, j = +t.dataset.j, p = state.problem;
+    if (k === "c") p.cost[i][j] = t.value; else if (k === "s") p.supply[i] = t.value; else if (k === "d") p.demand[j] = t.value;
+    else if (k === "sn") p.sources[i] = t.value; else if (k === "dn") p.dests[j] = t.value;
+    state.sample = "custom"; $("sample").value = "custom"; stop(); state.step = Math.min(state.step, 999);
+    solve();
+  });
+
+  document.querySelector(".sizes").addEventListener("click", e => {
+    const d = e.target.closest("button")?.dataset.d; if (!d) return;
+    const p = state.problem;
+    if (d === "m+1" && p.sources.length < 8) { p.sources.push("S" + (p.sources.length + 1)); p.supply.push("10"); p.cost.push(p.dests.map(() => "5")); }
+    if (d === "m-1" && p.sources.length > 2) { p.sources.pop(); p.supply.pop(); p.cost.pop(); }
+    if (d === "n+1" && p.dests.length < 8) { p.dests.push("D" + (p.dests.length + 1)); p.demand.push("10"); p.cost.forEach(r => r.push("5")); }
+    if (d === "n-1" && p.dests.length > 2) { p.dests.pop(); p.demand.pop(); p.cost.forEach(r => r.pop()); }
+    state.sample = "custom"; $("sample").value = "custom"; stop(); state.step = 0; renderGrid(); solve();
+  });
+
+  // ---------- controls ----------
+  function go(s) { const total = cur().steps.length; state.step = Math.max(0, Math.min(total, s)); renderStep(); save(); }
+  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+  function play() {
+    if (timer) { stop(); renderStep(); return; }
+    if (state.step >= cur().steps.length) state.step = 0;
+    const ms = [1800, 1300, 900, 550, 300][+$("speed").value - 1];
+    timer = setInterval(() => { if (state.step >= cur().steps.length) { stop(); renderStep(); return; } go(state.step + 1); }, ms);
+    go(state.step + 1);
+  }
+  function setEditor(open) { $("editor").hidden = !open; $("edit").setAttribute("aria-expanded", open);
+    if (open) $("grid").querySelector("input:not(.nm)")?.focus(); }
+  $("edit").onclick = () => setEditor($("editor").hidden);
+  $("done").onclick = () => { setEditor(false); $("edit").focus(); };
+  $("first").onclick = () => { stop(); go(0); };
+  $("prev").onclick = () => { stop(); go(state.step - 1); };
+  $("next").onclick = () => { stop(); go(state.step + 1); };
+  $("last").onclick = () => { stop(); go(cur().steps.length); };
+  $("play").onclick = play;
+  $("speed").oninput = () => { if (timer) { stop(); play(); } };
+  $("log").addEventListener("click", e => { const s = e.target.closest("button")?.dataset.s; if (s !== undefined) { stop(); go(+s); } });
+  $("crew").addEventListener("click", e => { const k = e.target.closest("button")?.dataset.m; if (!k) return;
+    stop(); state.method = k; state.step = 0; renderCrew(); renderStep(); save(); });
+  document.addEventListener("keydown", e => {
+    if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if (/BUTTON/.test(document.activeElement.tagName) && e.key === " ") return;
+    if (e.key === "ArrowRight") { stop(); go(state.step + 1); } if (e.key === "ArrowLeft") { stop(); go(state.step - 1); }
+    if (e.key === " ") { e.preventDefault(); play(); }
+  });
+
+  $("sample").innerHTML = SAMPLES.map(s => `<option value="${s.id}">${esc(s.title)}</option>`).join("") + '<option value="custom">My own problem</option>';
+  $("sample").onchange = e => { const s = SAMPLES.find(x => x.id === e.target.value); if (!s) return;
+    stop(); state.problem = fromSample(s); state.sample = s.id; state.step = 0; renderGrid(); solve(); };
+  $("random").onclick = () => {
+    const m = 3 + Math.floor(Math.random() * 2), n = 3 + Math.floor(Math.random() * 3), r = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+    const supply = Array.from({ length: m }, () => r(2, 9) * 10);
+    const S = supply.reduce((a, b) => a + b, 0), cuts = Array.from({ length: n - 1 }, () => r(1, S / 10 - 1)).sort((a, b) => a - b);
+    let prev = 0; const demand = cuts.concat([S / 10]).map(c => { const d = (c - prev) * 10; prev = c; return d; }).map(d => Math.max(10, d));
+    stop();
+    state.problem = { sources: Array.from({ length: m }, (_, i) => "S" + (i + 1)), dests: Array.from({ length: n }, (_, j) => "D" + (j + 1)),
+      supply: supply.map(String), demand: demand.map(String), cost: supply.map(() => demand.map(() => String(r(2, 20)))) };
+    state.sample = "custom"; $("sample").value = "custom"; state.step = 0; renderGrid(); solve();
+  };
+  $("copy").onclick = async () => {
+    const b = solved.balanced;
+    const lines = METHODS.map(m => { const r = solved[m.key];
+      return `${m.name}: total cost ${showCost(r.total)}\n` + r.terms.map(t => `  ${b.sources[t.i]} -> ${b.dests[t.j]}: ${num(t.q)} units x ${showCost(t.c)}`).join("\n"); });
+    try { await navigator.clipboard.writeText(lines.join("\n\n")); $("copied").textContent = "Copied"; }
+    catch { $("copied").textContent = "Your browser blocked copying here"; }
+    setTimeout(() => $("copied").textContent = "", 2500);
+  };
+
+  // ---------- keep the person's work across reloads ----------
+  function save() {
+    try { localStorage.setItem("dispatch-duel", JSON.stringify(state)); } catch (e) {}
+  }
+  window.claude?.hot?.snapshot?.(() => state);
+  function start(data) {
+    let saved = data && data.problem ? data : null;
+    if (!saved) try { saved = JSON.parse(localStorage.getItem("dispatch-duel")); } catch (e) {}
+    // Opens mid-use: the story problem, Vogel, two steps in.
+    state = saved && saved.problem ? saved : { problem: fromSample(SAMPLES[0]), method: "vogel", step: 2, sample: SAMPLES[0].id };
+    // A link such as #p=unbal&m=northwest&s=3&edit opens that problem, method and step.
+    const h = new URLSearchParams(location.hash.slice(1)), hs = SAMPLES.find(x => x.id === h.get("p"));
+    if (hs) { state.problem = fromSample(hs); state.sample = hs.id; }
+    if (METHODS.some(k => k.key === h.get("m"))) state.method = h.get("m");
+    if (h.has("s")) state.step = h.get("s") === "end" ? 999 : +h.get("s") || 0;
+    if (/^(light|dark)$/.test(h.get("theme"))) document.documentElement.dataset.theme = h.get("theme");
+    if (h.has("edit")) $("editor").hidden = false, $("edit").setAttribute("aria-expanded", true);
+    $("sample").value = state.sample || "custom";
+    renderGrid(); solve();
+  }
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+
+</script>
+</body>
+</html>
